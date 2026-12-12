@@ -21,6 +21,7 @@ type CountryFeature = {
 export type CountryMap = { type: 'FeatureCollection'; features: CountryFeature[] };
 
 let countries: Promise<CountryMap> | undefined;
+// 지도에서 좌표가 속한 나라를 찾을 때 쓸 경계 데이터를 불러온다.
 export function loadCountries() {
   countries ??= fetch('/maps/world-countries.geojson').then(response => {
     if (!response.ok) throw new Error('Map data unavailable');
@@ -32,6 +33,7 @@ export function loadCountries() {
   return countries;
 }
 
+// 주어진 좌표가 지도 경계선 안에 있는지 판별한다.
 function containsPoint(ring: Point[], x: number, y: number) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -44,6 +46,7 @@ function containsPoint(ring: Point[], x: number, y: number) {
   return inside;
 }
 
+// 위도·경도로 지도에서 표시할 지역 정보를 만든다.
 export async function locate(coordinates: Coordinates): Promise<FarmLocation> {
   const { longitude, latitude } = coordinates;
   const data = await loadCountries().catch(() => null);
@@ -56,6 +59,7 @@ export async function locate(coordinates: Coordinates): Promise<FarmLocation> {
   return { ...coordinates, region: country?.properties.NAME_KO || country?.properties.NAME || '지역 미확인' };
 }
 
+// 브라우저 위치 권한을 요청하고 좌표를 얻지 못하면 null을 반환한다.
 function browserCoordinates(): Promise<Coordinates | null> {
   return new Promise(resolve => {
     if (!navigator.geolocation) return resolve(null);
@@ -73,6 +77,7 @@ function browserCoordinates(): Promise<Coordinates | null> {
   });
 }
 
+// 새 농장의 시작 위치를 정한다. 브라우저 위치를 사용할 수 없으면 대체 위치를 고른다.
 export async function startingLocation(): Promise<FarmLocation> {
   const location = await browserCoordinates();
   if (location) return locate(location);

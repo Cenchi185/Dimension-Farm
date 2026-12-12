@@ -2,8 +2,10 @@ import { useEffect, useRef } from 'react';
 import type { LatLngBounds } from 'leaflet';
 import { loadCountries } from './farmLocation';
 
+// 현재 지도에서 보이는 영역을 작은 전체 지도에 표시한다.
 export function MapOverview({ bounds }: { bounds: LatLngBounds }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  // 작은 전체 지도를 만들고 보이는 영역을 표시한다.
   useEffect(() => {
     let attached = true;
     loadCountries().then(data => {

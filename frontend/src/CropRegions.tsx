@@ -7,6 +7,7 @@ export type City = Coordinates & {
   name: string; temperature: number; radiation: number; rainfallMm: number; observedAt: string;
 };
 
+// 후보 지역의 기온과 일사량이 작물의 성장 조건에 드는지 확인한다.
 export function canGrow(crop: CatalogCrop, temperature: number, light: number) {
   return temperature >= crop.minimumTemperature && temperature <= crop.maximumTemperature && light >= crop.minimumSunlight;
 }
@@ -19,6 +20,7 @@ function weatherScore(crop: CatalogCrop, city: City) {
   return (Math.max(0, 100 - 7 * deviation) + Math.min(100, Math.max(0, city.radiation * 100 / p.minimumSunlight))) / 2;
 }
 
+// 선택한 작물이 자랄 수 있는 후보 도시를 추려 지도 미리보기로 연결한다.
 export function CropRegions({ crop, needsWater, onPreview }: {
   crop: CatalogCrop; needsWater: boolean; onPreview: (city: City) => void;
 }) {
@@ -27,6 +29,7 @@ export function CropRegions({ crop, needsWater, onPreview }: {
   const [cities, setCities] = useState<City[] | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  // 추천에 쓸 도시별 날씨를 서버에서 불러온다.
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();

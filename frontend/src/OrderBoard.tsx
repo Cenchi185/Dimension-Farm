@@ -35,6 +35,7 @@ type OrderBoardData = {
 };
 type Action = 'accept' | 'abandon' | 'deliver';
 
+// 의뢰 조회나 수락·포기·납품 요청을 보내고 갱신된 주문서를 반환한다.
 export async function requestOrders(path = '', signal?: AbortSignal, request?: DeliveryRequest): Promise<OrderBoardData> {
   const result = await apiFetch(`/api/farm/orders${path}`, {
     signal,
@@ -47,14 +48,17 @@ export async function requestOrders(path = '', signal?: AbortSignal, request?: D
   return result.json();
 }
 
+// 골드 금액을 화면에 표시할 문자열로 바꾼다.
 function gold(amount: number) {
   return `${amount.toLocaleString('ko-KR')} G`;
 }
 
+// 남은 초를 의뢰 도착까지의 시간으로 표시한다.
 function countdown(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+// 의뢰 한 건의 조건과 보상을 표시하고 선택한 납품 방식을 부모 화면에 전달한다.
 function OrderCard({ order, disabled, onAction }: {
   order: Order;
   disabled: boolean;
@@ -192,6 +196,7 @@ function OrderCard({ order, disabled, onAction }: {
   );
 }
 
+// 주문서 목록과 처리 상태를 관리하고 의뢰별 버튼을 서버 요청에 연결한다.
 export function OrderBoard({ onDelivered }: { onDelivered: () => void }) {
   const [snapshot, setSnapshot] = useState<{ board: OrderBoardData; deadline: number | null } | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -202,6 +207,7 @@ export function OrderBoard({ onDelivered }: { onDelivered: () => void }) {
   const [abandonTarget, setAbandonTarget] = useState<Order | null>(null);
   const confirmation = useRef<HTMLDialogElement>(null);
 
+  // 포기할 의뢰가 선택되면 확인창을 열고 선택이 해제되면 닫는다.
   useEffect(() => {
     const dialog = confirmation.current;
     if (!dialog) return;
@@ -216,9 +222,11 @@ export function OrderBoard({ onDelivered }: { onDelivered: () => void }) {
     setRemaining(seconds);
   }
 
+  // 주문서를 열어 두는 동안 서버 목록과 남은 시간을 갱신한다.
   useEffect(() => {
     if (busy) return;
     const controller = new AbortController();
+    // 서버에서 최신 주문서를 받아 목록과 다음 의뢰 도착 시간을 갱신한다.
     async function refresh() {
       try {
         const board = await requestOrders('', controller.signal);
@@ -233,6 +241,7 @@ export function OrderBoard({ onDelivered }: { onDelivered: () => void }) {
     }
     const deadline = snapshot.deadline;
     if (deadline === null || error) return;
+    // 의뢰 도착 예정 시각과 현재 시각을 비교해 남은 시간을 갱신한다.
     const tick = () => {
       const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
       setRemaining(seconds);
@@ -249,6 +258,7 @@ export function OrderBoard({ onDelivered }: { onDelivered: () => void }) {
     };
   }, [snapshot, busy, error, reload]);
 
+  // 의뢰 버튼의 동작을 서버에 보내고, 납품이 끝나면 보상을 표시하고 농장 정보도 다시 읽는다.
   async function act(order: Order, action: Action, request?: DeliveryRequest) {
     if (busy || error) return;
     setBusy(true);

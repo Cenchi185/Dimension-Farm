@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class WeatherHistory {
     static final int PERIOD = 900;
+    // 시각을 해당 시각이 속한 15분 기상 구간의 시작점으로 맞춘다.
     static long floor(long second) { return Math.floorDiv(second, PERIOD) * PERIOD; }
     record Frame(long at, double temperature, double sunlight, double rain, double snow,
                  double precipitation, boolean day) {}
@@ -25,6 +26,7 @@ class WeatherHistory {
     private final RestClient recent;
     private final RestClient archive;
 
+    // 최근 날씨와 과거 날씨를 조회할 HTTP 클라이언트 및 API 주소를 준비한다.
     WeatherHistory(RestClient.Builder builder,
                    @Value("${farm.weather.history-url:https://api.open-meteo.com}") String url,
                    @Value("${farm.weather.archive-url:https://archive-api.open-meteo.com}") String archiveUrl) {
@@ -34,6 +36,7 @@ class WeatherHistory {
         archive = builder.baseUrl(archiveUrl).build();
     }
 
+    // 주어진 좌표와 기간의 기상 이력을 정산에 사용할 순서로 읽는다.
     List<Frame> read(double lat, double lon, long first, long last) {
         var frames = new ArrayList<Frame>();
         long boundary = LocalDate.now(ZoneOffset.UTC).minusDays(89).atStartOfDay().toEpochSecond(ZoneOffset.UTC);
@@ -52,6 +55,7 @@ class WeatherHistory {
         }
     }
 
+    // 기상 API에서 지정한 기간의 자료를 받아 정산용 시간 구간 목록에 추가한다.
     private void fetch(double lat, double lon, long from, long through, boolean old, List<Frame> output) {
         String fields = "temperature_2m,shortwave_radiation,rain,snowfall,precipitation,is_day" + (old ? "" : ",showers");
         var data = (old ? archive : recent).get().uri(uri -> uri.path(old ? "/v1/archive" : "/v1/forecast")

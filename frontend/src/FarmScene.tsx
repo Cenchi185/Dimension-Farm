@@ -18,6 +18,7 @@ const labels = {
   sunlight: ['cloud-sun'],
 };
 
+// 성장을 막는 원인에 맞는 경고 아이콘을 표시한다.
 export function GrowthWarningIcon({ blocker }: { blocker: keyof typeof labels }) {
   return (
     <span className="growth-icon">
@@ -26,6 +27,7 @@ export function GrowthWarningIcon({ blocker }: { blocker: keyof typeof labels })
   );
 }
 
+// 날씨 항목 이름으로 해당 아이콘을 표시한다.
 export function WeatherIcon({ name }: { name: string }) {
   return <img className="weather-icon" src={`/farm/weather/${name}.png`} alt="" />;
 }
@@ -37,6 +39,7 @@ const particles = Array.from({ length: 38 }, (_, index) => ({
   restingHeight: (index * 31 + 7) % 100,
 }));
 
+// 강수 종류에 맞춰 농장 위에 빗방울이나 눈송이를 그린다.
 function Precipitation({ kind }: { kind: 'rain' | 'snow' }) {
   return (
     <div className={`precipitation precipitation-${kind}`} aria-hidden="true">
@@ -60,6 +63,7 @@ export type Reservoir = {
   expansionPrice: number | null;
 };
 
+// 현재 저장량과 최대 용량을 이용해 저수지 수위를 표시한다.
 function ReservoirDisplay({ reservoir }: { reservoir: Reservoir }) {
   const fill = reservoir.capacity > 0 ? reservoir.waterAmount / reservoir.capacity * 100 : 0;
   return (
@@ -86,9 +90,11 @@ type FarmSceneProps = {
   children: ReactNode;
 };
 
+// 밭을 둘러싼 섬 배경과 날씨, 저수지를 함께 표시한다.
 export function FarmScene({ region, temperature, sunlight, visuals, reservoir, columns, rows, children }: FarmSceneProps) {
   const [now, setNow] = useState(() => new Date());
   const pan = useHorizontalDrag(true);
+  // 농장 화면에 표시할 현재 시각을 주기적으로 갱신한다.
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(timer);

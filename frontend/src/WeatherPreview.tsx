@@ -17,6 +17,7 @@ export type Weather = {
   daytime: boolean;
 };
 
+// 선택한 좌표의 날씨를 서버에서 조회한다.
 export async function fetchWeather(selection: Coordinates, signal?: AbortSignal): Promise<Weather> {
   const query = new URLSearchParams({
     latitude: String(selection.latitude),
@@ -31,6 +32,7 @@ export async function fetchWeather(selection: Coordinates, signal?: AbortSignal)
 
 type Lookup = { coordinates: Coordinates; weather: Weather | null };
 
+// 후보 지역의 날씨를 미리 보여 주고 농장에 적용하는 버튼을 연결한다.
 export function WeatherPreview({ selection, onSelect, onApply, applying, city, crop }: {
   city?: string;
   crop?: CatalogCrop;
@@ -42,6 +44,7 @@ export function WeatherPreview({ selection, onSelect, onApply, applying, city, c
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const result = lookup?.coordinates === selection ? lookup : null;
 
+  // 미리 볼 좌표가 바뀔 때마다 해당 지역의 날씨를 조회한다.
   useEffect(() => {
     if (!selection) return;
     const controller = new AbortController();
@@ -55,6 +58,7 @@ export function WeatherPreview({ selection, onSelect, onApply, applying, city, c
     return () => controller.abort();
   }, [selection]);
 
+  // 입력한 좌표로 지도 위치를 선택한다.
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);

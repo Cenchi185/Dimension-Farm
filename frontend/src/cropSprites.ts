@@ -16,6 +16,7 @@ const wheat: CropSprites = {
   harvest: '/farm/wheat.png',
 };
 
+// 한 품종의 이미지 폴더에서 씨앗·성장 단계·수확물의 파일 경로를 만든다.
 function cropSpritesIn(folder: string): CropSprites {
   const path = `/farm/crops/${folder}`;
   return {
@@ -41,6 +42,7 @@ const spritesByCrop = new Map<string, CropSprites>([
   ['SUNFLOWER', cropSpritesIn('sunflower')],
 ]);
 
+// 품종 코드에 맞는 이미지 묶음을 선택한다.
 export function cropSprites(code: string | null): CropSprites {
   return (code && spritesByCrop.get(code)) || {
     ...wheat,

@@ -26,14 +26,17 @@ public class OrderService {
 
     private final JdbcClient jdbc;
 
+    // 의뢰와 재고를 조회·변경할 DB 도구를 받는다.
     public OrderService(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    // 새 의뢰가 생길 시각을 반영한 뒤 현재 주문서 목록을 만든다.
     public Board board(long farmId) {
         return readBoard(farmId, settleArrivals(farmId), null);
     }
 
+    // 해당 농장의 진행 중인 의뢰를 수락 처리한다.
     public Board accept(long farmId, long orderId) {
         settleArrivals(farmId);
         requireOpen(farmId, orderId);
@@ -44,6 +47,7 @@ public class OrderService {
         return board(farmId);
     }
 
+    // 해당 농장의 진행 중인 의뢰를 삭제하고 목록을 갱신한다.
     public Board abandon(long farmId, long orderId) {
         settleArrivals(farmId);
         requireOpen(farmId, orderId);
@@ -94,6 +98,7 @@ public class OrderService {
         return readBoard(farmId, settleArrivals(farmId), new Payout(order.title(), paid, plan.bonusGold()));
     }
 
+    // 도감 보상으로 늘어난 칸까지 합쳐 의뢰를 몇 건 보관할 수 있는지 계산한다.
     private int capacity(long farmId) {
         return BASE_CAPACITY + jdbc.sql("""
                 SELECT COALESCE(sum(r.extra_slots), 0) FROM catalog_claims c
@@ -136,6 +141,7 @@ public class OrderService {
         return next;
     }
 
+    // 해금한 품종을 고려해 무작위 의뢰를 농장에 추가한다.
     private int addOrders(long farmId, int count) {
         return jdbc.sql("""
                 WITH selected AS (
@@ -164,6 +170,7 @@ public class OrderService {
                 """).param("farm", farmId).param("count", count).query(Integer.class).single();
     }
 
+    // 의뢰가 이 농장 소유이며 아직 완료되지 않았는지 검사한다.
     private OrderRow requireOpen(long farmId, long orderId) {
         return jdbc.sql("""
                 SELECT o.id, o.accepted_at IS NOT NULL AS accepted, o.reward_gold,
@@ -175,6 +182,7 @@ public class OrderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
     }
 
+    // 의뢰에 필요한 품종별 수량과 최소 품질을 조회한다.
     private List<Requirement> readRequirements(long orderId) {
         return jdbc.sql("""
                 SELECT c.id AS crop_id, c.code, c.name, i.required_quantity AS quantity, i.min_quality
@@ -183,6 +191,7 @@ public class OrderService {
                 """).param("order", orderId).query(Requirement.class).list();
     }
 
+    // 창고의 수확물을 품종별로 묶어 품질 순서대로 읽는다.
     private Map<Long, List<Stock>> readHarvests(long farmId) {
         return jdbc.sql("""
                 SELECT id, crop_type_id AS crop_id, quantity, quality
@@ -215,6 +224,7 @@ public class OrderService {
         return new Plan(allocation, bonus);
     }
 
+    // 수확물 한 개의 품질로 추가 지급할 골드를 계산한다.
     private static int bonusPerUnit(int quality) {
         return quality / QUALITY_POINTS_PER_GOLD;
     }
@@ -262,6 +272,7 @@ public class OrderService {
         return new Plan(allocation, bonus);
     }
 
+    // 의뢰와 납품 가능한 재고, 보너스 정보를 주문서 화면에 보낼 응답으로 묶는다.
     private Board readBoard(long farmId, OffsetDateTime next, Payout payout) {
         Map<Long, List<Stock>> stock = readHarvests(farmId);
         List<OrderRow> rows = jdbc.sql("""

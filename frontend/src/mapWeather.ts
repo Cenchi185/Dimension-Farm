@@ -37,6 +37,7 @@ export const weatherLegends = {
   solar: { title: '일사량', unit: 'W/m²', bands: solar },
 };
 
+// 지도에 보이는 영역을 날씨 격자 API의 조회 매개변수로 바꾼다.
 export function gridQuery(bounds: L.LatLngBounds) {
   return new URLSearchParams({
     south: String(Math.max(-90, Math.floor(bounds.getSouth() * 1000) / 1000)),
@@ -46,6 +47,7 @@ export function gridQuery(bounds: L.LatLngBounds) {
   });
 }
 
+// 조회한 격자 데이터를 강우량 또는 일사량 레이어 이미지로 그린다.
 export function renderWeatherGrid(grid: WeatherGrid, layer: WeatherLayer, outlined = false) {
   const blocks = grid.cells.flatMap(cell => {
     const value = layer === 'rain' ? cell.rainRate : cell.radiation;

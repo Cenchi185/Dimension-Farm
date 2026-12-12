@@ -29,6 +29,7 @@ public class WeatherController {
     private final LinkedHashMap<GridBounds, CachedGrid> gridCache = new LinkedHashMap<>(24, .75f, true);
     private final RestClient forecast;
 
+    // 외부 기상 API를 호출할 HTTP 클라이언트를 준비한다.
     public WeatherController(RestClient.Builder builder) {
         var httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
         var requestFactory = new JdkClientHttpRequestFactory(httpClient);
@@ -38,6 +39,7 @@ public class WeatherController {
                 .build();
     }
 
+    // 지정한 위도와 경도의 기온·일사량·강수량 등 현재 날씨를 조회한다.
     @GetMapping("/api/weather")
     public Weather weather(@RequestParam double latitude, @RequestParam double longitude) {
         if (!Double.isFinite(latitude) || latitude < -90 || latitude > 90

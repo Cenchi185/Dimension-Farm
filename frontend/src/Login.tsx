@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { restore, signIn } from './auth';
 
+// 로그인 상태를 복구하고 인증된 사용자에게 농장 화면을 보여 준다.
 export function Login({ children }: { children: (name: string) => ReactNode }) {
   const [name, setName] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
@@ -8,11 +9,13 @@ export function Login({ children }: { children: (name: string) => ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
+  // 이전에 로그인한 세션을 복구할 수 있는지 확인한다.
   useEffect(() => {
     restore().then(setName).catch(() => setMessage('서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.'))
       .finally(() => setChecking(false));
   }, []);
 
+  // 폼 제출 시 가입 또는 로그인 요청을 보내고 결과를 화면에 반영한다.
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;

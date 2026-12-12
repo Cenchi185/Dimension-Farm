@@ -32,12 +32,14 @@ public class FarmController {
     private final OrderService orders;
     private final FarmClock clock;
 
+    // 농장 요청을 처리할 DB 도구, 주문 서비스와 성장 정산 서비스를 받는다.
     public FarmController(JdbcClient jdbc, OrderService orders, FarmClock clock) {
         this.jdbc = jdbc;
         this.orders = orders;
         this.clock = clock;
     }
 
+    // 농장을 열면 마지막 정산 이후의 변화를 먼저 계산하고 현재 상태를 반환한다.
     @GetMapping
     @Transactional
     public FarmState farm() {
@@ -46,24 +48,28 @@ public class FarmController {
         return readFarm(farmId, report);
     }
 
+    // 로그인한 회원의 농장을 찾아 주문서 목록을 요청한다.
     @GetMapping("/orders")
     @Transactional
     public OrderService.Board orders() {
         return orders.board(lockFarm());
     }
 
+    // 지정한 의뢰를 수락하도록 주문 서비스에 요청하고 갱신된 목록을 반환한다.
     @PostMapping("/orders/{orderId}/accept")
     @Transactional
     public OrderService.Board acceptOrder(@PathVariable long orderId) {
         return orders.accept(lockFarm(), orderId);
     }
 
+    // 지정한 의뢰를 포기하도록 주문 서비스에 요청하고 남은 목록을 반환한다.
     @PostMapping("/orders/{orderId}/abandon")
     @Transactional
     public OrderService.Board abandonOrder(@PathVariable long orderId) {
         return orders.abandon(lockFarm(), orderId);
     }
 
+    // 납품할 의뢰 번호와 선택 방식을 주문 서비스로 전달한다.
     @PostMapping("/orders/{orderId}/deliver")
     @Transactional
     public OrderService.Board deliverOrder(@PathVariable long orderId,
@@ -71,6 +77,7 @@ public class FarmController {
         return orders.deliver(lockFarm(), orderId, request);
     }
 
+    // 한 칸의 좌표로 받은 파종 요청을 처리한다. 여러 칸을 연속 클릭할 때는 applyPlotActions를 사용한다.
     @PostMapping("/plots/{x}/{y}/plant")
     @Transactional
     public FarmState plant(@PathVariable int x, @PathVariable int y,
@@ -85,6 +92,7 @@ public class FarmController {
         return readFarm(farmId);
     }
 
+    // 한 칸에 물을 주고 바뀐 농장 상태를 반환한다.
     @PostMapping("/plots/{x}/{y}/water")
     @Transactional
     public FarmState water(@PathVariable int x, @PathVariable int y) {
@@ -97,6 +105,7 @@ public class FarmController {
         return readFarm(farmId);
     }
 
+    // 화면이 보낸 작업을 순서대로 처리한다. 파종은 plantPlot에 맡기고 최신 농장 상태와 성공·건너뛴 건수를 돌려준다.
     @PostMapping("/plots/actions")
     @Transactional
     public PlotBatchResult applyPlotActions(@RequestBody List<PlotAction> actions) {
@@ -121,20 +130,24 @@ public class FarmController {
             if (changed) applied++;
         }
         irrigate(farmId);
+        // 이 반환값이 브라우저에서 await requestFarm(...)으로 받는 result다.
         return new PlotBatchResult(readFarm(farmId), applied, actions.size() - applied);
     }
 
     private static final java.util.Map<String, Integer> PRICES = java.util.Map.of(
             "sprinkler", 45, "quality", 2, "speed", 3);
 
+    // 상점에서 한 묶음을 살 때 실제로 지급할 아이템 개수를 구한다.
     private static int packSize(String code) {
         return code.equals("sprinkler") ? 1 : 5;
     }
 
+    // 구매 수량이 허용 범위를 벗어나면 거래를 중단한다.
     private void validateCount(int quantity) {
         if (quantity < 1 || quantity > 999) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
 
+    // 골드를 차감하고 구매한 묶음 수에 맞춰 비료나 장비를 창고에 더한다.
     @PostMapping("/shop/supplies/{code}")
     @Transactional
     public FarmState buySupply(@PathVariable String code, @RequestParam(defaultValue = "1") int quantity) {
@@ -200,6 +213,7 @@ public class FarmController {
                 """).param("farm", farmId).update();
     }
 
+    // 농장·칸·품종을 받아 씨앗 1개를 차감하고 심은 시각을 기록한다. 실제로 심었으면 호출한 함수에 true를 돌려준다.
     private boolean plantPlot(long farmId, long tileId, String crop) {
         int planted = jdbc.sql("""
                 WITH seed AS (
@@ -215,9 +229,11 @@ public class FarmController {
                 INSERT INTO crop_instances (tile_id, crop_type_id, planted_at, growth_checked_at)
                 SELECT :tile, crop_type_id, statement_timestamp(), statement_timestamp() FROM seed
                 """).param("farm", farmId).param("tile", tileId).param("crop", crop).update();
+        // 재배 기록을 한 건 추가했으면 true다. 연속 파종에서는 이 값으로 성공한 칸을 센다.
         return planted == 1;
     }
 
+    // 저수지에서 물을 사용해 해당 칸의 수분을 올리고 실제 급수 여부를 반환한다.
     private boolean waterPlot(long farmId, long tileId) {
         int watered = jdbc.sql("""
                 WITH drawn AS (
@@ -233,6 +249,7 @@ public class FarmController {
         return watered == 1;
     }
 
+    // 일사량 등 건조 조건을 확인해 해당 칸의 수분을 낮추고 변경 여부를 반환한다.
     private boolean dryPlot(long farmId, long tileId) {
         int dried = jdbc.sql("""
                 UPDATE farm_tiles t
@@ -245,6 +262,7 @@ public class FarmController {
         return dried == 1;
     }
 
+    // 확장할 방향의 현재 칸 수로 다음 확장 비용을 구한다.
     private Integer expansionPrice(int width) {
         return width >= MAX_FARM_WIDTH ? null : 100 + 60 * Math.max(0, width - 4);
     }
@@ -279,6 +297,7 @@ public class FarmController {
         return readFarm(farmId);
     }
 
+    // 골드를 사용해 저수지 용량을 한 단계 늘리고 농장 상태를 반환한다.
     @PostMapping("/shop/expand-reservoir")
     @Transactional
     public FarmState expandReservoir() {
@@ -305,6 +324,7 @@ public class FarmController {
         return readFarm(farmId);
     }
 
+    // 지정한 칸에 다 자란 작물이 있는지 확인해 수확한다.
     @PostMapping("/plots/{x}/{y}/harvest")
     @Transactional
     public FarmState harvest(@PathVariable int x, @PathVariable int y) {
@@ -317,6 +337,7 @@ public class FarmController {
         return readFarm(farmId);
     }
 
+    // 다 자란 작물을 한 번에 수확하고 농장 상태와 수확 개수를 반환한다.
     @PostMapping("/plots/harvest-all")
     @Transactional
     public HarvestResult harvestAll() {
@@ -367,6 +388,7 @@ public class FarmController {
     public record SaleLine(String code, int quality, int quantity) {}
     public record SaleResult(FarmState farm, long proceeds) {}
 
+    // 선택한 품질과 수량만큼 창고에서 빼고 판매 금액을 골드에 더한다.
     @PostMapping("/shop/sell")
     @Transactional
     public SaleResult sell(@RequestBody List<SaleLine> items) {
@@ -392,6 +414,7 @@ public class FarmController {
         return new SaleResult(readFarm(farmId), proceeds);
     }
 
+    // 씨앗 해금 여부와 보유 골드를 확인해 구매한 씨앗을 창고에 더한다.
     @PostMapping("/shop/seeds/{crop}")
     @Transactional
     public FarmState buySeed(@PathVariable String crop, @RequestParam(defaultValue = "1") int quantity) {
@@ -475,6 +498,7 @@ public class FarmController {
         return readFarm(farmId);
     }
 
+    // 화면에서 보낸 날씨 값의 조합과 범위를 저장 전에 검사한다.
     private void validateWeatherVisuals(WeatherVisuals visuals, boolean hasWeather) {
         if (!hasWeather || visuals.timezone() == null || visuals.timezone().length() > 64
                 || visuals.intervalSeconds() < 1 || visuals.intervalSeconds() > 86400
@@ -489,6 +513,7 @@ public class FarmController {
         }
     }
 
+    // 비·눈 등 강수 관련 값이 허용 범위를 벗어나는지 검사한다.
     private boolean invalidPrecipitation(BigDecimal value) {
         return value == null || value.signum() < 0 || value.compareTo(BigDecimal.valueOf(10000)) > 0;
     }
@@ -501,6 +526,7 @@ public class FarmController {
                         .getContext().getAuthentication().getName())).query(Long.class).single();
     }
 
+    // 화면에서 받은 가로·세로 좌표를 해당 농장의 DB 칸 ID로 바꾼다.
     private long findTile(long farmId, int x, int y) {
         return jdbc.sql("""
                 SELECT id FROM farm_tiles WHERE farm_id = :farm AND x = :x AND y = :y
@@ -508,10 +534,12 @@ public class FarmController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Plot not found"));
     }
 
+    // 밭 작업 직후에는 정산 보고서 없이 최신 농장 상태만 반환한다.
     private FarmState readFarm(long farmId) {
         return readFarm(farmId, null);
     }
 
+    // 농장의 밭·재고·도감 등을 읽어 화면에 보낼 FarmState를 만든다.
     private FarmState readFarm(long farmId, FarmClock.Report report) {
         List<Plot> plots = jdbc.sql("""
                 SELECT t.x, t.y, t.equipment, t.soil_moisture, c.code, c.name, c.moisture_min, c.moisture_max,
@@ -618,12 +646,14 @@ public class FarmController {
                 details.width(), details.height(), expansionPrice(details.width()), details.reservoir(), DRYING, supplies, expansionPrice(details.height()), milestones, report);
     }
 
+    // 조회 결과에서 품질 계산에 쓰는 작물의 선호 환경 값을 꺼낸다.
     private static QualityPreference readPreference(ResultSet rs) throws SQLException {
         return new QualityPreference(rs.getBigDecimal("moisture_min"), rs.getBigDecimal("moisture_max"),
                 rs.getBigDecimal("preferred_temperature_min"), rs.getBigDecimal("preferred_temperature_max"),
                 rs.getBigDecimal("preferred_radiation_min"));
     }
 
+    // 농장 크기와 골드 등 농장 단위 정보를 읽는다.
     private FarmDetails readFarmDetails(long farmId) {
         return jdbc.sql("""
                 SELECT f.gold, f.width, f.height, r.water_amount, r.capacity
@@ -633,6 +663,7 @@ public class FarmController {
                         reservoir(rs.getBigDecimal("water_amount"), rs.getBigDecimal("capacity")))).single();
     }
 
+    // 현재 물의 양과 용량을 화면에 보낼 저수지 정보로 만든다.
     private Reservoir reservoir(BigDecimal waterAmount, BigDecimal capacity) {
         if (capacity.compareTo(MAX_RESERVOIR_CAPACITY) >= 0) {
             return new Reservoir(waterAmount, capacity, LITRES_PER_WATERING, null, null);

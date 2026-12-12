@@ -27,6 +27,7 @@ public class AuthController {
     private final JwtEncoder encoder;
     private final String dummyHash;
 
+    // 회원 조회, 비밀번호 검증, 토큰 발급에 사용할 도구를 받는다.
     public AuthController(JdbcClient jdbc, BCryptPasswordEncoder passwords, JwtEncoder encoder) {
         this.jdbc = jdbc;
         this.passwords = passwords;
@@ -39,6 +40,7 @@ public class AuthController {
     private record Account(long id, String name, String hash) {}
     private record Session(UUID id, long userId, String name, Instant expires) {}
 
+    // 입력한 닉네임과 비밀번호의 형식을 확인하고 사용할 닉네임을 반환한다.
     private String validate(Credentials input) {
         String name = input.nickname() == null ? "" : input.nickname().strip();
         if (!name.matches("[가-힣A-Za-z0-9][가-힣A-Za-z0-9_]{1,19}") || input.password() == null
@@ -79,6 +81,7 @@ public class AuthController {
         return start(uid, name, old, request, response);
     }
 
+    // 닉네임으로 계정을 찾고 비밀번호를 확인한 후 로그인 세션을 시작한다.
     @PostMapping("/login")
     @Transactional
     public Login login(@RequestBody Credentials input, @CookieValue(name=COOKIE, required=false) String old,
@@ -92,6 +95,7 @@ public class AuthController {
         return start(a.id(), a.name(), old, request, response);
     }
 
+    // 새 로그인 기록을 만들고 브라우저에 돌려줄 인증 정보를 발급한다.
     private Login start(long uid, String name, String old, HttpServletRequest request, HttpServletResponse response) {
         revoke(old);
         String token = randomToken();
@@ -103,6 +107,7 @@ public class AuthController {
         return issue(s, token, request, response);
     }
 
+    // 기존 갱신 쿠키를 검사해 유효한 세션에 새 인증 정보를 발급한다.
     @PostMapping("/refresh")
     @Transactional
     public Login refresh(@CookieValue(name=COOKIE, required=false) String old,
@@ -123,6 +128,7 @@ public class AuthController {
         return issue(s, next, request, response);
     }
 
+    // 접근 토큰을 만들고 갱신 토큰을 쿠키에 담아 로그인 응답을 반환한다.
     private Login issue(Session s, String refresh, HttpServletRequest request, HttpServletResponse response) {
         Instant now = Instant.now();
         var claims = JwtClaimsSet.builder().issuer(FarmSecurity.ISSUER).subject(Long.toString(s.userId()))
@@ -133,6 +139,7 @@ public class AuthController {
         return new Login(s.name(),jwt,s.id());
     }
 
+    // 현재 로그인 기록을 폐기하고 브라우저의 갱신 쿠키를 만료시킨다.
     @PostMapping("/logout")
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -142,22 +149,26 @@ public class AuthController {
         cookie("", Duration.ZERO, request, response);
     }
 
+    // 갱신 토큰에 해당하는 로그인 기록과 만료된 기록을 정리한다.
     private void revoke(String token) {
         jdbc.sql("DELETE FROM login_sessions WHERE expires_at <= now() OR refresh_hash=:hash")
                 .param("hash", token == null ? "" : digest(token)).update();
     }
 
+    // 갱신 토큰의 유효 기간과 보안 속성을 설정해 응답 쿠키에 담는다.
     private void cookie(String value, Duration age, HttpServletRequest request, HttpServletResponse response) {
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE,value).httpOnly(true)
                 .secure(request.isSecure()).sameSite("Strict").path("/api/auth").maxAge(age).build().toString());
     }
 
+    // 브라우저가 다음 인증 갱신에 사용할 무작위 토큰을 생성한다.
     private String randomToken() {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    // 토큰 원문을 저장하지 않도록 DB 조회와 저장에 쓸 해시를 계산한다.
     private static String digest(String token) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")

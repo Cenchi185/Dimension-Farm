@@ -20,6 +20,7 @@ const layerOptions: { id: MapLayer; label: string }[] = [
 const worldBounds = L.latLngBounds([-90, -180], [90, 180]);
 const zoomStep = 0.25;
 
+// 지도 영역 크기를 기준으로 세계 전체가 들어오는 확대 수준을 계산한다.
 function fullWorldZoom(map: L.Map) {
   const extent = map.project(worldBounds.getNorthEast(), 0).subtract(map.project(worldBounds.getSouthWest(), 0));
   const size = map.getSize();
@@ -27,6 +28,7 @@ function fullWorldZoom(map: L.Map) {
   return Math.min(map.getMaxZoom(), Math.floor(map.getScaleZoom(scale, 0) / zoomStep) * zoomStep);
 }
 
+// 지도 이동·확대와 날씨 레이어, 현재 농장 위치 및 후보 지역 선택을 관리한다.
 export function WorldMap({ selection, farmLocation, onSelect }: {
   selection: Coordinates | null;
   farmLocation: FarmLocation | null;
@@ -62,6 +64,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
   const previewLatitude = selection?.latitude;
   const previewLongitude = selection?.longitude;
 
+  // 지도가 처음 표시될 때 Leaflet과 이동·크기 변경 이벤트를 연결한다.
   useEffect(() => {
     if (!container.current) return;
     const instance = L.map(container.current, {
@@ -83,6 +86,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     const initialZoom = fullWorldZoom(instance);
     instance.setMinZoom(initialZoom);
     instance.setView(worldBounds.getCenter(), initialZoom);
+    // 지도에서 현재 보이는 범위를 읽어 작은 전체 지도에 반영한다.
     const updateOverview = () => {
       setOverviewBounds(instance.getZoom() - instance.getMinZoom() >= 1.5 ? instance.getBounds() : null);
     };
@@ -126,6 +130,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     };
   }, [onSelect]);
 
+  // 농장 위치가 바뀌면 지도에 표시한 농장 마커를 갱신한다.
   useEffect(() => {
     if (!map.current || farmLatitude === undefined || farmLongitude === undefined) return;
     const position: L.LatLngTuple = [farmLatitude, farmLongitude];
@@ -141,6 +146,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     map.current.setView(position, Math.max(3, map.current.getZoom()));
   }, [farmLatitude, farmLongitude]);
 
+  // 미리 보는 좌표가 바뀌면 후보 위치 마커를 갱신한다.
   useEffect(() => {
     if (!map.current) return;
     if (previewLatitude === undefined || previewLongitude === undefined
@@ -161,6 +167,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     else if (!map.current.getBounds().contains(position)) map.current.panTo(position);
   }, [previewLatitude, previewLongitude, farmLatitude, farmLongitude]);
 
+  // 낮·밤 레이어를 켜면 그림자를 표시하고 주기적으로 갱신한다.
   useEffect(() => {
     const instance = map.current;
     if (!instance || !daylight) return;
@@ -174,12 +181,14 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     };
   }, [daylight]);
 
+  // 지도 범위에 맞춰 기상 격자를 조회하고, 범위가 바뀌면 이전 요청을 취소한다.
   useEffect(() => {
     const instance = map.current;
     if (!instance || !weatherLayer) return;
     let timer: number;
     let request: AbortController | undefined;
 
+    // 지도 이동이 멈춘 후 보이는 범위의 날씨를 조회하도록 예약한다.
     function schedule(delay: number) {
       window.clearTimeout(timer);
       request?.abort();
@@ -201,6 +210,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
       }, delay);
     }
 
+    // 지도 이동이 끝나면 날씨 조회를 예약한다.
     const onMove = () => schedule(700);
     const refresh = window.setInterval(() => schedule(0), 5 * 60000);
     instance.on('moveend', onMove);
@@ -213,6 +223,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     };
   }, [weatherLayer, retry]);
 
+  // 선택한 강우·일사량 레이어를 지도에 겹쳐 표시한다.
   useEffect(() => {
     if (!map.current || !grid) return;
     const overlays = L.layerGroup().addTo(map.current);
@@ -221,6 +232,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     return () => { overlays.remove(); };
   }, [grid, showRain, showSolar]);
 
+  // 강우량 상위 후보에 순위를 붙이고 좌표를 지역 이름으로 바꾼다.
   useEffect(() => {
     const instance = map.current;
     if (!instance || !rainSearch || !rainCandidates.length) return;
@@ -237,6 +249,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     return () => { active = false; ranks.remove(); };
   }, [rainSearch, rainCandidates]);
 
+  // 강수량이 많은 지역을 찾는 기능을 켜거나 끈다.
   function toggleRainSearch() {
     if (rainSearch) {
       setRainSearch(false);
@@ -247,6 +260,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     setLayers(active => active.includes('rain') ? active : [...active, 'rain']);
   }
 
+  // 선택한 날씨 레이어의 표시 상태를 전환한다.
   function toggleLayer(layer: MapLayer) {
     if (layer === 'plain') {
       setLayers([]);
@@ -257,6 +271,7 @@ export function WorldMap({ selection, farmLocation, onSelect }: {
     setLayers(active => active.includes(layer) ? active.filter(item => item !== layer) : [...active, layer]);
   }
 
+  // 현재 농장이 연결된 위치로 지도의 중심을 옮긴다.
   function centerFarm() {
     if (!map.current || farmLatitude === undefined || farmLongitude === undefined) return;
     map.current.setView([farmLatitude, farmLongitude], Math.max(3, map.current.getZoom()));

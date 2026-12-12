@@ -14,14 +14,18 @@ class FarmClock {
     private final JdbcClient jdbc;
     private final JdbcTemplate batch;
     private final WeatherHistory history;
+    // 성장 정산에 사용할 DB 조회·일괄 저장 도구와 기상 이력 서비스를 받는다.
     FarmClock(JdbcClient jdbc, JdbcTemplate batch, WeatherHistory history) {
         this.jdbc = jdbc;
         this.batch = batch;
         this.history = history;
     }
     record Report(long seconds, int intervals, int matured, double rainMm, double waterChange, int irrigations) {}
+    // 초 단위 시각을 DB에서 사용할 UTC 날짜·시간으로 변환한다.
     private static OffsetDateTime utc(long time) { return Instant.ofEpochSecond(time).atOffset(ZoneOffset.UTC); }
+    // 지정한 배율의 단위로 값을 반올림한다.
     private static double round(double value, int scale) { return Math.round(value * scale) / (double) scale; }
+    // 값이 허용 범위를 벗어난 거리만 반환한다. 범위 안에 있으면 0이다.
     private static double outside(double n, double low, double high) { return Math.max(0, Math.max(low-n,n-high)); }
 
     private static class Soil {
@@ -31,6 +35,7 @@ class FarmClock {
         int grown, duration, pace, bonus, quality;
         boolean covered;
 
+        // DB 조회 결과의 밭 수분과 재배 중인 작물 정보를 정산용 상태로 담는다.
         Soil(ResultSet r) throws SQLException {
             id = r.getLong("tile");
             original = moisture = r.getDouble("soil_moisture");
@@ -55,9 +60,11 @@ class FarmClock {
             bonus = "quality".equals(r.getString("equipment")) ? 10 : 0;
         }
 
+        // 재배 중인 작물이 현재 기온과 일사량에서 성장할 수 있는지 검사한다. 수분은 별도로 확인한다.
         boolean eligible(Frame f) {
             return crop != 0 && mature == 0 && f.temperature() >= minTemp && f.temperature() <= maxTemp && f.sunlight() >= light;
         }
+        // 성장 조건을 만족한 시간만 누적하고, 다 자라면 품질을 확정한다.
         void grow(Frame f, long second, double dry) {
             if (second <= checked || !eligible(f) || moisture < minWater) return;
             // 새싹 비료는 실제 1초에 성장 2초를 진행한다. 마지막에는 남은 성장 시간만큼만 계산한다.
@@ -89,6 +96,7 @@ class FarmClock {
         Frame weather;
         List<Soil> tiles;
         final List<Soil> thirsty = new ArrayList<>();
+        // 농장 조회 결과에서 지난 정산 시각과 환경 상태를 읽어 이번 정산의 시작 상태를 만든다.
         Run(ResultSet r) throws SQLException {
             cursor = r.getObject("evaporation_at",OffsetDateTime.class).toEpochSecond();
             end = r.getObject("until_at",OffsetDateTime.class).toEpochSecond();
@@ -105,6 +113,7 @@ class FarmClock {
                     r.getBoolean("growth_weather_daytime"));
         }
 
+        // 주어진 시각까지 현재 날씨를 적용해 밭의 수분, 저수지, 작물 상태를 함께 갱신한다.
         void advance(long until) {
             Frame f = weather;
             double dry = f.rain() > 0 || f.sunlight() < 80 ? 0 : f.sunlight() >= 500 ? .03 : f.sunlight() >= 250 ? .02 : .01;
@@ -147,6 +156,7 @@ class FarmClock {
         }
     }
 
+    // 지난 정산 시각부터 지금까지 날씨를 순서대로 적용하고 변화량을 보고서로 반환한다.
     Report settle(long farm) {
         Run r = jdbc.sql("""
                 SELECT f.*,r.capacity,r.water_amount,statement_timestamp() AS until_at
@@ -181,6 +191,7 @@ class FarmClock {
                 round(r.rain,1000),round(r.water-r.initial,10),r.irrigations);
     }
 
+    // 메모리에서 계산한 농장 상태와 정산 시각을 DB에 함께 기록한다.
     private void persist(long farm,Run r,boolean changed) {
         var wet = r.tiles.stream().filter(t->t.moisture!=t.original).toList();
         if (!wet.isEmpty()) batch.batchUpdate("UPDATE farm_tiles SET soil_moisture=? WHERE id=?",wet,144,

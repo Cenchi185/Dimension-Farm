@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { cropSprites } from './cropSprites';
 import type { SeedItem } from './FarmMenuPanel';
 
+// 심을 수 있는 씨앗을 표시하고 사용자가 고른 품종을 부모 화면에 전달한다.
 export function SeedPicker({ seeds, selection, disabled, onSelect }: {
   seeds: SeedItem[];
   selection: SeedItem;

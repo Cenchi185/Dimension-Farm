@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 
+// 드래그로 스크롤할 때 쓸 이벤트 처리와 드래그 상태를 제공한다.
 export function useHorizontalDrag(vertical = false) {
   const [dragging, setDragging] = useState(false);
   const release = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false);
 
+  // 화면에서 요소가 사라지면 연결해 둔 드래그 이벤트를 정리한다.
   useEffect(() => () => { release.current?.(); }, []);
 
+  // 누른 위치와 스크롤 시작점을 기록하고 이동·종료 이벤트를 연결한다.
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== 'mouse' || event.button !== 0) return;
     release.current?.();
@@ -21,6 +24,7 @@ export function useHorizontalDrag(vertical = false) {
     const startScroll = scroller.scrollLeft;
     let moved = false;
 
+    // 포인터가 움직인 거리만큼 스크롤 위치를 바꾼다.
     function move(pointer: globalThis.PointerEvent) {
       if (pointer.pointerId !== pointerId) return;
       if (pointer.buttons === 0 || !scroller.isConnected) {
@@ -39,6 +43,7 @@ export function useHorizontalDrag(vertical = false) {
       if (canY) scroller.scrollTop = top + startY - pointer.clientY;
     }
 
+    // 드래그 이벤트 연결을 해제하고 종료 상태를 정리한다.
     function finish(pointer?: Event) {
       if (pointer instanceof globalThis.PointerEvent && pointer.pointerId !== pointerId) return;
       window.removeEventListener('pointermove', move);

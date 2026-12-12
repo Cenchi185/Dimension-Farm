@@ -34,6 +34,7 @@ type EnvironmentUpdate = {
   visuals?: WeatherVisuals;
 };
 
+// 지도에서 받은 날씨를 농장 환경 변경 API에 보낼 형식으로 바꾼다.
 function weatherPayload(weather: Weather) {
   const { timezone, daytime, rainfallMm, snowfallCm, precipitationMm, intervalSeconds } = weather;
   return {
@@ -84,6 +85,7 @@ type FarmState = {
 type HarvestResult = { farm: FarmState; harvested: number };
 type PlotBatchResult = { farm: FarmState; applied: number; skipped: number };
 
+// 농장 API에 요청을 보내고 응답 JSON을 호출한 함수로 돌려준다. 파종 요청의 응답은 drainPlotQueue가 받는다.
 async function requestFarm<T = FarmState>(path = '', method = 'GET', signal?: AbortSignal, payload?: EnvironmentUpdate | PlotAction[] | HarvestItem[]): Promise<T> {
   const response = await apiFetch(`/api/farm${path}`, {
     method,
@@ -97,6 +99,7 @@ async function requestFarm<T = FarmState>(path = '', method = 'GET', signal?: Ab
   return response.json();
 }
 
+// 농장 상태와 선택한 도구를 보관하고 밭·지도·주문서 화면의 동작을 연결한다.
 function App({ nickname }: { nickname: string }) {
   const [farm, setFarm] = useState<FarmState | null>(null);
   const [selected, setSelected] = useState({ x: 1, y: 1 });
@@ -120,6 +123,7 @@ function App({ nickname }: { nickname: string }) {
     : null), [location, farmLatitude, farmLongitude]);
   const plot = farm?.plots.find(tile => tile.x === selected.x && tile.y === selected.y);
   const selectedCrop = farm?.catalog.find(c => c.code === plot?.cropCode);
+  // 추천 도시를 선택하면 지도에서 그 지역의 날씨를 미리 볼 수 있게 한다.
   function previewCity(city: City) {
     setLocation({ latitude: city.latitude, longitude: city.longitude, city: city.name });
     setPanel('map');
@@ -128,8 +132,10 @@ function App({ nickname }: { nickname: string }) {
   const waiting = useWaitingOrders(panel === 'shop' || (mode === 'plant' && (panel === 'farm' || panel === 'storage')));
   const plantable = farm?.seeds.filter(seed => seed.unlocked) ?? [];
   const selectedSeed = plantable.find(seed => seed.code === selectedSeedCode) ?? plantable[0];
+  // 밭의 가로·세로 좌표를 A1 같은 화면용 주소로 바꾼다.
   const address = (position: { x: number; y: number }) => `${String.fromCharCode(65 + position.y)}${position.x + 1}`;
 
+  // 서버에서 농장 상태를 읽어 화면에 반영하고, 연결된 지역이 없으면 시작 위치를 정한다.
   async function loadFarm() {
     setPending(true);
     setError('');
@@ -156,6 +162,7 @@ function App({ nickname }: { nickname: string }) {
     }
   }
 
+  // 농장 화면을 처음 열 때 서버에서 농장 상태를 불러온다.
   useEffect(() => { void loadFarm(); }, []);
 
   // The server owns the observation clock. A returning tab never posts stale weather.
@@ -164,17 +171,20 @@ function App({ nickname }: { nickname: string }) {
   const evaporating = !!farm && farm.environment.sunlight >= 80 && !farm.environment.visuals?.rainfallMm
     && farm.plots.some(tile => tile.moisture > 0);
   const growing = farm?.plots.some(tile => tile.cropCode && !tile.grown && tile.blockers.length === 0) ?? false;
+  // 농장이 열려 있는 동안 서버의 성장 정산 결과를 주기적으로 읽는다.
   useEffect(() => {
     if (!farmLocation || pending || error) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let loading = false;
+    // 작물이 자라거나 비가 모일 때는 다음 농장 조회를 더 일찍 예약한다.
     function schedule() {
       const period = 900000;
       const nextWeather = period - Date.now() % period + 1200;
       const delay = growing || collectingRain || waitingForWeather ? 1000 : evaporating ? 10000 : period;
       timer = setTimeout(refresh, Math.min(delay, nextWeather));
     }
+    // 서버가 정산한 최신 농장 상태를 받아 화면에 반영하고 다음 조회를 예약한다.
     async function refresh() {
       if (loading || controller.signal.aborted || document.hidden) return;
       loading = true;
@@ -192,6 +202,7 @@ function App({ nickname }: { nickname: string }) {
           : '성장 상태를 불러오지 못했어요.');
       } finally { loading = false; }
     }
+    // 탭을 숨기면 조회 예약을 멈추고 다시 열면 최신 상태를 요청한다.
     function visibility() {
       if (document.hidden) clearTimeout(timer);
       else void refresh();
@@ -205,6 +216,7 @@ function App({ nickname }: { nickname: string }) {
     };
   }, [growing, collectingRain, evaporating, waitingForWeather, pending, error, farmLatitude, farmLongitude]);
 
+  // 선택한 수확물의 품종·품질·수량을 보내 판매하고 결과를 화면에 반영한다.
   async function sell(items: HarvestItem[]) {
     if (pending || error || !items.length) return false;
     setPending(true);
@@ -222,6 +234,7 @@ function App({ nickname }: { nickname: string }) {
     }
   }
 
+  // 선택한 상품 종류에 맞는 구매 API로 수량을 보내고 보유량과 골드를 갱신한다.
   async function buySeed(seed: SeedItem | Supply, count: number) {
     if (!farm || pending || error || ('unlocked' in seed && !seed.unlocked) || count < 1 || farm.gold < seed.cost * count) return;
     setPending(true);
@@ -237,6 +250,7 @@ function App({ nickname }: { nickname: string }) {
     }
   }
 
+  // 선택한 확장 방향이나 저수지에 맞는 요청을 보내고 새 농장 상태를 표시한다.
   async function expand(target: 'field' | 'vertical' | 'reservoir') {
     const price = target === 'vertical' ? farm?.verticalPrice : target === 'field' ? farm?.expansionPrice : farm?.reservoir.expansionPrice;
     if (!farm || pending || error || price == null || farm.gold < price) return;
@@ -255,6 +269,7 @@ function App({ nickname }: { nickname: string }) {
     }
   }
 
+  // 지도에서 고른 좌표와 날씨를 서버에 보내 농장에 적용한다.
   async function applyWeather(coordinates: Coordinates, weather: Weather) {
     if (pending) return;
     setPending(true);
@@ -286,6 +301,7 @@ function App({ nickname }: { nickname: string }) {
       while (queue.current.length) {
         const batch = queue.current.splice(0, 64);
         const result = await requestFarm<PlotBatchResult>('/plots/actions', 'POST', undefined, batch);
+        // 서버가 DB에 반영한 밭과 재고를 돌려주면 그 값으로 화면을 다시 그린다.
         setFarm(result.farm);
         applied += result.applied;
         skipped += result.skipped;
@@ -300,6 +316,7 @@ function App({ nickname }: { nickname: string }) {
     }
   }
 
+  // 클릭한 칸을 선택한다. 파종 모드라면 좌표와 씨앗 코드를 작업 큐에 넣고 drainPlotQueue를 호출한다.
   function clickPlot(tile: Plot) {
     setSelected({ x: tile.x, y: tile.y });
     setPanel('farm');
@@ -326,6 +343,7 @@ function App({ nickname }: { nickname: string }) {
     void drainPlotQueue();
   }
 
+  // 수확 전후의 도감을 비교해 새로 해금한 씨앗, 첫 100% 품질, 달성 보상을 안내할 문구를 만든다.
   function harvestNotice(updated: FarmState) {
     const unlocked = updated.seeds.filter(seed => seed.unlocked && farm?.seeds.some(old => old.code === seed.code && !old.unlocked));
     const perfect = updated.catalog.filter(c => c.bestQuality === 100 && farm?.catalog.some(old => old.code === c.code && old.bestQuality !== 100));
@@ -333,6 +351,7 @@ function App({ nickname }: { nickname: string }) {
     return [...rewards.map(m => `도감 ${m.required}종 달성 · ${rewardText(m)}`), ...unlocked.map(i => i.name + ' 해금'), ...perfect.map(i => i.name + ' 첫 100% · 씨앗 +3')].join(' / ');
   }
 
+  // 다 자란 작물의 일괄 수확을 요청하고 성공한 수량과 보상을 표시한다.
   async function harvestAll() {
     if (pending || error || !farm?.plots.some(tile => tile.grown)) return;
     setPending(true);
@@ -348,6 +367,7 @@ function App({ nickname }: { nickname: string }) {
     }
   }
 
+  // 선택한 한 칸의 파종·급수·수확 API를 호출하고 결과로 받은 농장 상태를 표시한다.
   async function updatePlot(action: 'plant' | 'water' | 'harvest') {
     if (!plot || pending || (action === 'plant' && !selectedSeed?.quantity)) return;
     setPending(true);

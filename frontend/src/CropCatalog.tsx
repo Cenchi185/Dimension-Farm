@@ -38,6 +38,7 @@ const descriptions = new Map([
   ['SUNFLOWER', '굵은 줄기가 위로 길게 자라요. 꼭대기에서 어두운 씨앗판을 노란 꽃잎이 둘러싸요.'],
 ]);
 
+// 재배 기록의 유무에 따라 최고 품질을 표시한다.
 function QualityRecord({ quality }: { quality: number | null }) {
   if (quality === null) return <p className="menu-empty">아직 수확 기록이 없어요.</p>;
   return (
@@ -52,11 +53,13 @@ export type Milestone = {
   required: number; golden: number; speed: number; sprinklers: number; slots: number; earned: boolean;
 };
 
+// 도감 달성 보상에 포함된 비료·장비 등 보상 내용을 화면용 문구로 만든다.
 export function rewardText(m: Milestone) {
   return [m.golden && `황금 비료 ${m.golden}개`, m.speed && `새싹 비료 ${m.speed}개`,
     m.sprinklers && `스프링클러 ${m.sprinklers}개`, m.slots && `의뢰 한도 +${m.slots}개`].filter(Boolean).join(' · ');
 }
 
+// 선택한 작물의 성장 단계, 재배 조건, 최고 기록과 도감 보상을 표시한다.
 export function CropCatalog({ crops, seeds, milestones = [] }: {
   crops: CatalogCrop[]; seeds: SeedItem[]; milestones?: Milestone[];
 }) {

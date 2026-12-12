@@ -26,6 +26,7 @@ export const gear = {
 };
 export type Supply = { code: keyof typeof gear; packSize: number; cost: number; quantity: number };
 
+// 구매·판매 수량을 입력하거나 버튼으로 조절하는 조작부를 표시한다.
 function Quantity({ label, value, max, busy, change }: {
   label: string; value: number; max: number; busy: boolean; change: (n: number) => void;
 }) {
@@ -37,6 +38,7 @@ function Quantity({ label, value, max, busy, change }: {
   </div>;
 }
 
+// 상품의 가격과 구매 수량을 표시하고 구매 버튼을 연결한다.
 function Buy({ item, gold, busy, buy }: {
   item: SeedItem | Supply; gold: number; busy: boolean; buy: (item: SeedItem | Supply, n: number) => void;
 }) {
@@ -61,11 +63,13 @@ function Buy({ item, gold, busy, buy }: {
 export function useWaitingOrders(enabled: boolean) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [failed, setFailed] = useState(false);
+  // 메뉴가 활성화된 동안 수락 대기 의뢰를 조회한다.
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     let timer: number;
     let loading = false;
+    // 수락 대기 의뢰 표시를 위해 서버에서 주문서 목록을 다시 조회한다.
     async function refresh() {
       if (loading || controller.signal.aborted || document.hidden) return;
       clearTimeout(timer);
@@ -96,6 +100,7 @@ export function useWaitingOrders(enabled: boolean) {
   return { orders, failed };
 }
 
+// 씨앗 정보와 해당 품종을 요구하는 의뢰를 함께 표시한다.
 export function SeedCard({ seed, orders, children, planting = false, dragging = false }: {
   seed: SeedItem; orders: Order[]; children: ReactNode; planting?: boolean; dragging?: boolean;
 }) {
@@ -105,19 +110,25 @@ export function SeedCard({ seed, orders, children, planting = false, dragging = 
   const closeTimer = useRef<number | undefined>(undefined);
   const open = show && !dragging && orders.length > 0;
   const id = (planting ? 'plant-orders-' : 'seed-orders-') + seed.code;
+  // 씨앗 목록을 드래그하기 시작하면 의뢰 상세 창을 닫는다.
   useEffect(() => { if (dragging) setShow(false); }, [dragging]);
+  // 해당 씨앗의 의뢰 상세 창을 열도록 표시 상태를 갱신한다.
   function reveal() {
     clearTimeout(closeTimer.current);
     if (orders.length && !dragging) setShow(true);
   }
+  // 마우스가 떠났을 때 의뢰 상세 창의 표시 상태를 정리한다.
   function leave() {
     closeTimer.current = window.setTimeout(() => setShow(false), 150);
   }
+  // 씨앗 카드가 사라지면 창을 닫는 예약을 취소한다.
   useEffect(() => () => clearTimeout(closeTimer.current), []);
+  // 의뢰 상세 창을 열면 위치를 계산하고 화면 변화에 맞춰 조정한다.
   useLayoutEffect(() => {
     if (!open) return;
     const anchor = card.current!;
     const box = popup.current!;
+    // 씨앗 카드와 화면 경계를 기준으로 의뢰 상세 창의 위치를 정한다.
     function place() {
       const rect = anchor.getBoundingClientRect();
       const panel = anchor.closest('.panel, .farm-seed-strip')!.getBoundingClientRect();
@@ -138,9 +149,11 @@ export function SeedCard({ seed, orders, children, planting = false, dragging = 
       box.style.left = x + 'px';
       box.style.top = Math.max(8, Math.min(y, innerHeight - box.offsetHeight - 8)) + 'px';
     }
+    // 창 바깥에서 발생한 입력을 확인해 의뢰 상세 창을 닫는다.
     function dismiss(e: Event) {
       if (!anchor.contains(e.target as Node) && !box.contains(e.target as Node)) setShow(false);
     }
+    // Escape 키로 의뢰 상세 창을 닫는다.
     function escape(e: KeyboardEvent) { if (e.key === 'Escape') setShow(false); }
     place();
     window.addEventListener('resize', place);
@@ -187,11 +200,14 @@ export function SeedCard({ seed, orders, children, planting = false, dragging = 
   </div>;
 }
 
+// 품질별로 판매 수량을 선택하고 선택한 수확물을 판매 요청에 전달한다.
 function Market({ items, busy, sell }: {
   items: HarvestItem[]; busy: boolean; sell: (items: HarvestItem[]) => Promise<boolean>;
 }) {
   const [counts, setCounts] = useState<Record<string, number>>({});
+  // 같은 품종도 품질별로 수량을 기억할 수 있도록 품종 코드와 품질로 키를 만든다.
   const key = (item: HarvestItem) => item.code + '-' + item.quality;
+  // 창고 보유량을 넘지 않는 판매 수량을 반환한다.
   const amount = (item: HarvestItem) => Math.min(counts[key(item)] ?? 0, item.quantity);
   const chosen = items.filter(amount).map(item => ({ ...item, quantity: amount(item) }));
   const total = chosen.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
@@ -219,6 +235,7 @@ function Market({ items, busy, sell }: {
   </div>;
 }
 
+// 한 품종의 수확물을 묶어 품질별 보유량을 펼쳐 볼 수 있게 한다.
 function HarvestGroup({ items }: { items: HarvestItem[] }) {
   const [open, setOpen] = useState(false);
   const { code, name } = items[0];
@@ -242,6 +259,7 @@ function HarvestGroup({ items }: { items: HarvestItem[] }) {
   );
 }
 
+// 선택한 메뉴에 맞게 상점 또는 창고 등 농장 패널을 구성한다.
 export function FarmMenuPanel({
   menu, waiting, seeds, harvests, gold, onSell, onBuy, buyingDisabled, purchaseStatus,
   supplies, verticalPrice, expansionPrice, width, height, onExpand, reservoir, onExpandReservoir,
